@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>超市货物登记管理系统</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+  <div class="container mx-auto px-4 py-6 max-w-6xl">
+    <h1 class="text-2xl font-bold text-center text-gray-800 mb-6">超市货物登记管理</h1>
+
+    <!-- 统计卡片 -->
+    <div class="grid md:grid-cols-3 gap-4 mb-6">
+      <div class="bg-white p-4 rounded-lg shadow">
+        <div class="text-gray-500 text-sm">商品总数</div>
+        <div id="totalGoods" class="text-2xl font-bold text-blue-600 mt-1">0</div>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <div class="text-gray-500 text-sm">库存总金额</div>
+        <div id="totalMoney" class="text-2xl font-bold text-green-600 mt-1">¥0.00</div>
+      </div>
+      <div class="bg-white p-4 rounded-lg shadow">
+        <div class="text-gray-500 text-sm">库存预警商品</div>
+        <div id="warnCount" class="text-2xl font-bold text-red-600 mt-1">0</div>
+      </div>
+    </div>
+
+    <!-- 添加/编辑表单 -->
+    <div class="bg-white p-5 rounded-lg shadow mb-6">
+      <h2 class="text-lg font-semibold mb-4">添加 / 修改货物</h2>
+      <form id="goodsForm" class="grid md:grid-cols-2 gap-4">
+        <input type="hidden" id="editId">
+        <div>
+          <label class="text-sm text-gray-600">商品名称</label>
+          <input id="name" class="w-full border rounded px-3 py-2 mt-1" placeholder="例如：矿泉水">
+        </div>
+        <div>
+          <label class="text-sm text-gray-600">分类</label>
+          <select id="category" class="w-full border rounded px-3 py-2 mt-1">
+            <option value="零食饮料">零食饮料</option>
+            <option value="日用百货">日用百货</option>
+            <option value="粮油副食">粮油副食</option>
+            <option value="生鲜果蔬">生鲜果蔬</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-sm text-gray-600">单价(元)</label>
+          <input id="price" type="number" step="0.01" class="w-full border rounded px-3 py-2 mt-1" placeholder="2.00">
+        </div>
+        <div>
+          <label class="text-sm text-gray-600">库存数量</label>
+          <input id="stock" type="number" class="w-full border rounded px-3 py-2 mt-1" placeholder="50">
+        </div>
+        <div>
+          <label class="text-sm text-gray-600">供应商</label>
+          <input id="supplier" class="w-full border rounded px-3 py-2 mt-1" placeholder="供货商名称">
+        </div>
+        <div>
+          <label class="text-sm text-gray-600">备注</label>
+          <input id="remark" class="w-full border rounded px-3 py-2 mt-1" placeholder="备注信息">
+        </div>
+        <div class="md:col-span-2 flex gap-3">
+          <button type="submit" class="bg-blue-500 text-white px-6 py-2 rounded hover:bg-blue-600">保存</button>
+          <button type="button" id="cancelEdit" class="bg-gray-400 text-white px-6 py-2 rounded hidden">取消编辑</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- 搜索栏 -->
+    <div class="bg-white p-4 rounded-lg shadow mb-4 flex gap-3 flex-wrap">
+      <input id="searchInput" class="flex-1 border rounded px-3 py-2" placeholder="搜索商品名称、分类">
+      <button id="exportBtn" class="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600">导出数据</button>
+    </div>
+
+    <!-- 商品表格 -->
+    <div class="bg-white rounded-lg shadow overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-gray-50">
+          <tr>
+            <th class="px-4 py-3 text-left">名称</th>
+            <th class="px-4 py-3 text-left">分类</th>
+            <th class="px-4 py-3 text-left">单价</th>
+            <th class="px-4 py-3 text-left">库存</th>
+            <th class="px-4 py-3 text-left">供应商</th>
+            <th class="px-4 py-3 text-left">添加时间</th>
+            <th class="px-4 py-3 text-left">操作</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // 读取本地存储
+    function getGoods(){
+      return JSON.parse(localStorage.getItem("supermarketGoods") || "[]");
+    }
+    function saveGoods(list){
+      localStorage.setItem("supermarketGoods", JSON.stringify(list));
+    }
+
+    // 渲染表格
+    function renderList(keyword=""){
+      let list = getGoods();
+      if(keyword.trim()){
+        list = list.filter(item=>{
+          return item.name.includes(keyword) || item.category.includes(keyword);
+        })
+      }
+      const tbody = document.getElementById("tableBody");
+      tbody.innerHTML = "";
+      let warnNum = 0;
+      let totalVal = 0;
+      list.forEach(item=>{
+        if(item.stock <= 10) warnNum++;
+        totalVal += Number(item.price) * Number(item.stock);
+        const tr = document.createElement("tr");
+        tr.className = item.stock <=10 ? "bg-red-50 border-b" : "border-b hover:bg-gray-50";
+        tr.innerHTML = `
+          <td class="px-4 py-3">${item.name}</td>
+          <td class="px-4 py-3">${item.category}</td>
+          <td class="px-4 py-3">¥${Number(item.price).toFixed(2)}</td>
+          <td class="px-4 py-3 ${item.stock <=10 ? 'text-red-600 font-bold' : ''}">${item.stock}</td>
+          <td class="px-4 py-3">${item.supplier || '-'}</td>
+          <td class="px-4 py-3">${item.createTime}</td>
+          <td class="px-4 py-3">
+            <button onclick="editItem('${item.id}')" class="text-blue-500 mr-3">编辑</button>
+            <button onclick="delItem('${item.id}')" class="text-red-500">删除</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      })
+      document.getElementById("totalGoods").innerText = list.length;
+      document.getElementById("warnCount").innerText = warnNum;
+      document.getElementById("totalMoney").innerText = "¥" + totalVal.toFixed(2);
+    }
+
+    // 表单提交
+    document.getElementById("goodsForm").onsubmit = function(e){
+      e.preventDefault();
+      const editId = document.getElementById("editId").value;
+      const data = {
+        id: editId || Date.now().toString(),
+        name: document.getElementById("name").value.trim(),
+        category: document.getElementById("category").value,
+        price: document.getElementById("price").value,
+        stock: document.getElementById("stock").value,
+        supplier: document.getElementById("supplier").value.trim(),
+        remark: document.getElementById("remark").value.trim(),
+        createTime: new Date().toLocaleString()
+      }
+      if(!data.name || !data.price || !data.stock){
+        alert("商品名称、单价、库存不能为空");
+        return;
+      }
+      let list = getGoods();
+      if(editId){
+        // 修改
+        list = list.map(i=> i.id === editId ? data : i);
+      }else{
+        //新增
+        list.push(data);
+      }
+      saveGoods(list);
+      this.reset();
+      document.getElementById("editId").value = "";
+      document.getElementById("cancelEdit").classList.add("hidden");
+      renderList();
+    }
+
+    // 编辑
+    window.editItem = function(id){
+      const list = getGoods();
+      const target = list.find(i=>i.id === id);
+      if(!target) return;
+      document.getElementById("editId").value = target.id;
+      document.getElementById("name").value = target.name;
+      document.getElementById("category").value = target.category;
+      document.getElementById("price").value = target.price;
+      document.getElementById("stock").value = target.stock;
+      document.getElementById("supplier").value = target.supplier;
+      document.getElementById("remark").value = target.remark;
+      document.getElementById("cancelEdit").classList.remove("hidden");
+    }
+
+    // 删除
+    window.delItem = function(id){
+      if(!confirm("确定删除这条货物记录？")) return;
+      let list = getGoods();
+      list = list.filter(i=>i.id !== id);
+      saveGoods(list);
+      renderList();
+    }
+
+    // 取消编辑
+    document.getElementById("cancelEdit").onclick = function(){
+      document.getElementById("goodsForm").reset();
+      document.getElementById("editId").value = "";
+      this.classList.add("hidden");
+    }
+
+    // 搜索
+    document.getElementById("searchInput").oninput = function(){
+      renderList(this.value);
+    }
+
+    // 导出
+    document.getElementById("exportBtn").onclick = function(){
+      const dataStr = JSON.stringify(getGoods(), null, 2);
+      const blob = new Blob([dataStr], {type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "超市货物数据.json";
+      a.click();
+    }
+
+    renderList();
+  </script>
+</body>
+</html>
